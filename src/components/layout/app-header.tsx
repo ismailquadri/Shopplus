@@ -1,0 +1,379 @@
+import { useEffect, useState, useCallback } from "react"
+import { useLocation, Link, useNavigate } from "react-router-dom"
+import {
+  Search,
+  Settings,
+  Moon,
+  Sun,
+  Palette,
+  LayoutDashboard,
+  BarChart3,
+  FileText,
+  Users,
+  Package,
+  ShoppingCart,
+  Receipt,
+  CreditCard,
+  Bell,
+  LogOut,
+  User,
+  HelpCircle,
+  MessageSquare,
+  AlertTriangle,
+  TrendingUp,
+  X,
+  Menu,
+} from "lucide-react"
+
+import { figma } from "@/lib/figma-dev"
+import { Button } from "@/components/ui/button"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { SearchBox } from "@/components/ui/search-box"
+import {
+  Sheet,
+  SheetContent,
+  SheetTrigger,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import {
+  CommandDialog,
+  CommandInput,
+  CommandList,
+  CommandEmpty,
+  CommandGroup,
+  CommandItem,
+  CommandSeparator,
+} from "@/components/ui/command"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { useTheme } from "@/hooks/use-theme"
+import { products } from "@/data/products"
+import { toast } from "sonner"
+
+const topTabs = [
+  { label: "Dashboard", path: "/dashboard" },
+  { label: "Analytics", path: "/dashboard/analytics" },
+  { label: "Reports", path: "/dashboard/reports" },
+  { label: "Users", path: "/management/users" },
+  { label: "Products", path: "/management/products" },
+  { label: "Orders", path: "/management/orders" },
+]
+
+const pages = [
+  { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
+  { title: "Analytics", url: "/dashboard/analytics", icon: BarChart3 },
+  { title: "Reports", url: "/dashboard/reports", icon: FileText },
+  { title: "Users", url: "/management/users", icon: Users },
+  { title: "Products", url: "/management/products", icon: Package },
+  { title: "Orders", url: "/management/orders", icon: ShoppingCart },
+  { title: "Invoices", url: "/management/invoices", icon: Receipt },
+  { title: "General Settings", url: "/settings/general", icon: Settings },
+  { title: "Notifications", url: "/settings/notifications", icon: Bell },
+  { title: "Billing", url: "/settings/billing", icon: CreditCard },
+  { title: "Help & Support", url: "/settings/help", icon: HelpCircle },
+]
+
+import type { NotificationItem } from "@/components/ui/notification-popover"
+import { NotificationPopover } from "@/components/ui/notification-popover"
+
+const INITIAL_NOTIFICATIONS: NotificationItem[] = [
+  { id: "1", icon: <ShoppingCart className="size-[15px]" />, title: "New order #SP-4821", desc: "Emily Zhang placed a $284.00 order", time: "2 min ago", read: false, category: "order" },
+  { id: "2", icon: <AlertTriangle className="size-[15px]" />, title: "Low stock alert", desc: 'MacBook Pro 14" has only 12 units left', time: "18 min ago", read: false, category: "warning" },
+  { id: "3", icon: <TrendingUp className="size-[15px]" />, title: "Revenue milestone", desc: "Monthly revenue crossed $100k!", time: "1h ago", read: false, category: "success" },
+  { id: "4", icon: <MessageSquare className="size-[15px]" />, title: "New review", desc: "5-star review on Apple AirPods Pro", time: "2h ago", read: true, category: "info" },
+  { id: "5", icon: <Users className="size-[15px]" />, title: "Team invite accepted", desc: "Marcus Johnson joined your workspace", time: "3h ago", read: true, category: "info" },
+]
+
+export function AppHeader() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const { resolvedTheme, toggleTheme } = useTheme()
+  const [open, setOpen] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS)
+  const [notifOpen, setNotifOpen] = useState(false)
+
+  const unreadCount = notifications.filter((n) => !n.read).length
+
+  const markAllRead = () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+    toast.success("All notifications marked as read")
+  }
+
+  const markRead = (id: string) => {
+    setNotifications((prev) => prev.map((n) => n.id === id ? { ...n, read: true } : n))
+  }
+
+  const removeNotif = (id: string) => {
+    setNotifications((prev) => prev.filter((n) => n.id !== id))
+    toast("Notification dismissed")
+  }
+
+  // Cmd+K / Ctrl+K shortcut
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault()
+        setOpen((o) => !o)
+      }
+    }
+    document.addEventListener("keydown", down)
+    return () => document.removeEventListener("keydown", down)
+  }, [])
+
+  const runCommand = useCallback((cmd: () => void) => {
+    setOpen(false)
+    cmd()
+  }, [])
+
+  const isActive = (path: string) => {
+    if (path === "/dashboard") return location.pathname === "/dashboard"
+    return location.pathname.startsWith(path)
+  }
+
+  // Figma variants: derive Page from route, Breakpoint from viewport
+  const figmaPage = topTabs.find((t) => isActive(t.path))?.label || "Dashboard"
+  const figmaBreakpoint = window.innerWidth >= 1024 ? "Desktop" : window.innerWidth >= 768 ? "Tablet" : "Mobile"
+
+  return (
+    <>
+      <header className="px-md sm:px-xl lg:px-2xl pt-md w-full" {...figma("App Header", { Page: figmaPage, Breakpoint: figmaBreakpoint })}>
+        <div className="flex flex-col gap-sm sm:gap-lg max-w-[1440px] mx-auto w-full">
+        {/* Top row: logo text + tab nav (absolute center) + actions */}
+        <div className="relative flex items-center justify-between">
+          {/* Mobile menu + Brand */}
+          <div className="flex items-center gap-xs">
+          {/* Hamburger — tablet + mobile (hidden on desktop) */}
+          <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+            <SheetTrigger asChild>
+              <Button variant="ghost" size="icon" className="lg:hidden rounded-full text-muted-foreground hover:text-foreground">
+                <Menu className="size-[20px]" />
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="w-[280px] p-0">
+              <SheetTitle className="sr-only">Navigation menu</SheetTitle>
+              <div className="flex flex-col h-full">
+                {/* Mobile nav header */}
+                <div className="flex items-center gap-sm px-xl py-lg border-b border-border-subtle dark:border-white/[0.06]">
+                  <svg viewBox="0 0 28 28" fill="none" className="size-[24px]">
+                    <path d="M14 3L24 10L14 25L4 10Z" fill="url(#mobGrd)" fillOpacity="0.5" stroke="url(#mobGrd)" strokeWidth="1" strokeOpacity="0.7"/>
+                    <path d="M14 7L20 11.5L14 22L8 11.5Z" fill="url(#mobGrd)" fillOpacity="0.85"/>
+                    <defs><linearGradient id="mobGrd" x1="4" y1="3" x2="24" y2="25"><stop stopColor="#c4b5fd"/><stop offset="1" stopColor="#818cf8"/></linearGradient></defs>
+                  </svg>
+                  <span className="sp-h5 text-foreground">ShopPulse</span>
+                </div>
+                {/* Mobile nav links */}
+                <nav className="flex-1 overflow-y-auto py-sm">
+                  {pages.map((page) => (
+                    <Link
+                      key={page.url}
+                      to={page.url}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`flex items-center gap-sm px-xl py-sm sp-body transition-colors ${
+                        isActive(page.url)
+                          ? "text-foreground bg-muted dark:bg-white/[0.04] font-semibold"
+                          : "text-muted-foreground hover:text-foreground hover:bg-surface-raised dark:hover:bg-white/[0.02]"
+                      }`}
+                    >
+                      <page.icon className="size-[18px]" />
+                      {page.title}
+                    </Link>
+                  ))}
+                </nav>
+              </div>
+            </SheetContent>
+          </Sheet>
+
+          <Link to="/dashboard" className="flex items-center gap-sm">
+            <svg viewBox="0 0 28 28" fill="none" className="size-[28px]">
+              <path d="M14 3L24 10L14 25L4 10Z" fill="url(#hdrGrd)" fillOpacity="0.5" stroke="url(#hdrGrd)" strokeWidth="1" strokeOpacity="0.7"/>
+              <path d="M14 7L20 11.5L14 22L8 11.5Z" fill="url(#hdrGrd)" fillOpacity="0.85"/>
+              <defs><linearGradient id="hdrGrd" x1="4" y1="3" x2="24" y2="25"><stop stopColor="#c4b5fd"/><stop offset="1" stopColor="#818cf8"/></linearGradient></defs>
+            </svg>
+            <span className="sp-h4 text-foreground hidden sm:inline">ShopPulse</span>
+          </Link>
+          </div>
+
+          {/* Tab nav — absolute centered */}
+          <nav className="hidden lg:flex items-center gap-3xs bg-muted dark:bg-white/[0.04] rounded-full px-2xs py-2xs absolute left-1/2 -translate-x-1/2">
+            {topTabs.map((tab) => (
+              <Link
+                key={tab.path}
+                to={tab.path}
+                className={`px-lg py-xs rounded-full sp-label transition-all ${
+                  isActive(tab.path)
+                    ? "bg-foreground text-background shadow-sm"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                }`}
+              >
+                {tab.label}
+              </Link>
+            ))}
+          </nav>
+
+          {/* Right actions */}
+          <div className="flex items-center gap-xs">
+            {/* Mobile search icon — below sm only */}
+            <Button variant="ghost" size="icon" className="sm:hidden rounded-full text-muted-foreground hover:text-foreground" onClick={() => setOpen(true)}>
+              <Search className="size-[18px]" />
+            </Button>
+
+            <Link to="/design-system">
+              <Button variant="ghost" size="icon" className="rounded-full text-muted-foreground hover:text-foreground" title="Design System">
+                <Palette className="size-[18px]" />
+              </Button>
+            </Link>
+
+            <Button variant="ghost" size="icon" className="rounded-full text-muted-foreground hover:text-foreground" onClick={toggleTheme}>
+              {resolvedTheme === "dark" ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
+            </Button>
+
+            {/* Notification Bell */}
+            <Popover open={notifOpen} onOpenChange={setNotifOpen}>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" size="icon" className="size-[36px] rounded-full text-muted-foreground hover:text-foreground relative">
+                  <Bell className="size-[18px]" />
+                  {unreadCount > 0 && (
+                    <span className="absolute top-3xs right-3xs size-[16px] rounded-full bg-destructive text-destructive-foreground sp-micro font-bold flex items-center justify-center ring-2 ring-background">
+                      {unreadCount}
+                    </span>
+                  )}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-[calc(100vw-2rem)] sm:w-[380px] p-0" sideOffset={8}>
+                <NotificationPopover
+                  notifications={notifications}
+                  onMarkAllRead={markAllRead}
+                  onNotificationClick={markRead}
+                  onNotificationDismiss={removeNotif}
+                  onViewAll={() => { setNotifOpen(false); navigate("/notifications") }}
+                  className="border-0 shadow-none rounded-none"
+                />
+              </PopoverContent>
+            </Popover>
+
+            {/* User Profile Dropdown */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" className="rounded-full p-0 border-0 shadow-none hover:bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0 data-[state=open]:bg-transparent">
+                  <div className="relative size-[36px]">
+                    <Avatar className="size-[36px] ring-2 ring-ring cursor-pointer">
+                      <AvatarImage src="https://i.pravatar.cc/80?img=47" alt="Linh Nguyen" />
+                      <AvatarFallback className="bg-primary text-primary-foreground sp-caption font-semibold">LN</AvatarFallback>
+                    </Avatar>
+                    <span className="absolute bottom-0 right-0 size-[10px] rounded-full bg-success ring-[1.5px] ring-background" />
+                  </div>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-[220px]">
+                <DropdownMenuLabel className="font-normal">
+                  <div className="flex flex-col gap-2xs">
+                    <p className="sp-body-semibold text-foreground">Linh Nguyen</p>
+                    <p className="sp-caption text-muted-foreground">linh@shoppulse.com</p>
+                  </div>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => navigate("/settings/general")}>
+                  <User className="size-[14px]" /> Profile
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate("/notifications")}>
+                  <Bell className="size-[14px]" /> Notifications
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate("/settings/billing")}>
+                  <CreditCard className="size-[14px]" /> Billing
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate("/management/invoices")}>
+                  <Receipt className="size-[14px]" /> Invoices
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate("/settings/notifications")}>
+                  <Settings className="size-[14px]" /> Settings
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => { toast("Signing out..."); setTimeout(() => navigate("/auth/sign-in"), 600) }} className="text-destructive">
+                  <LogOut className="size-[14px]" /> Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+
+        {/* Second row: greeting + search */}
+        <div className="flex flex-col sm:flex-row sm:items-end gap-sm">
+          <div className="flex-1 min-w-0">
+            <h1 className="sp-h3 sm:sp-h2 text-foreground">Good morning, Linh</h1>
+            <p className="sp-caption sm:sp-body text-muted-foreground mt-3xs hidden sm:block">Stay on top of your tasks, monitor progress, and track status.</p>
+          </div>
+          <SearchBox
+            placeholder="Search product"
+            shortcut
+            readOnly
+            onClick={() => setOpen(true)}
+            className="hidden sm:flex w-[280px] cursor-pointer"
+          />
+        </div>
+        </div>
+      </header>
+
+      {/* Search Command Palette */}
+      <CommandDialog open={open} onOpenChange={setOpen}>
+        <CommandInput placeholder="Search products, pages, orders..." />
+        <CommandList>
+          <CommandEmpty>No results found.</CommandEmpty>
+
+          <CommandGroup heading="Pages">
+            {pages.map((page) => (
+              <CommandItem
+                key={page.url}
+                value={page.title}
+                onSelect={() => runCommand(() => navigate(page.url))}
+              >
+                <page.icon className="size-[16px]" />
+                <span>{page.title}</span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+
+          <CommandSeparator />
+
+          <CommandGroup heading="Products">
+            {products.slice(0, 8).map((product) => (
+              <CommandItem
+                key={product.id}
+                value={`${product.name} ${product.category}`}
+                onSelect={() => runCommand(() => navigate("/management/products"))}
+              >
+                <Package className="size-[16px]" />
+                <span>{product.name}</span>
+                <span className="ml-auto sp-caption text-muted-foreground capitalize">{product.category}</span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+
+          <CommandSeparator />
+
+          <CommandGroup heading="Quick Actions">
+            <CommandItem onSelect={() => runCommand(toggleTheme)}>
+              {resolvedTheme === "dark" ? <Sun className="size-[16px]" /> : <Moon className="size-[16px]" />}
+              <span>Toggle {resolvedTheme === "dark" ? "Light" : "Dark"} Mode</span>
+            </CommandItem>
+            <CommandItem onSelect={() => runCommand(() => navigate("/settings/general"))}>
+              <Settings className="size-[16px]" />
+              <span>Open Settings</span>
+            </CommandItem>
+          </CommandGroup>
+        </CommandList>
+      </CommandDialog>
+    </>
+  )
+}

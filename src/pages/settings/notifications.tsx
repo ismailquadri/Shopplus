@@ -1,0 +1,481 @@
+import { useState, useEffect, useCallback } from "react"
+import {
+  Bell,
+  Mail,
+  Smartphone,
+  Webhook,
+  RefreshCw,
+  WifiOff,
+  Loader2,
+  Save,
+  TestTube,
+  ToggleLeft,
+  Clock,
+} from "lucide-react"
+
+import { Card } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { ButtonSkeleton } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
+import { SwitchSkeleton } from "@/components/ui/switch"
+import { Separator } from "@/components/ui/separator"
+import { Skeleton } from "@/components/ui/skeleton"
+import { BreadcrumbSkeleton } from "@/components/ui/breadcrumb"
+import { Thumbnail } from "@/components/ui/thumbnail"
+import { Widget } from "@/components/ui/widget"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { toast } from "sonner"
+
+/* ------------------------------------------------------------------ */
+/*  Helpers                                                            */
+/* ------------------------------------------------------------------ */
+
+function DCard({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return (
+    <Card className={`h-full ${className}`}>
+      {children}
+    </Card>
+  )
+}
+
+function NotificationsSkeleton() {
+  const SwitchRow = () => (
+    <div className="flex items-center gap-md py-sm">
+      <div className="flex-1">
+        <Skeleton textStyle="sp-body-medium" className="w-[140px]" />
+        <Skeleton textStyle="sp-caption" className="w-[220px] mt-3xs" />
+      </div>
+      <SwitchSkeleton showLabel={false} />
+    </div>
+  )
+  return (
+    <div className="flex flex-col gap-lg">
+      <BreadcrumbSkeleton items={2} />
+      <Skeleton textStyle="sp-h3" className="w-[150px]" />
+      {/* Delivery Preferences */}
+      <Card className="shadow-none">
+        <Skeleton textStyle="sp-h4" className="w-[160px] mb-md" />
+        <div className="flex flex-col divide-y divide-border">
+          <SwitchRow />
+          <SwitchRow />
+        </div>
+      </Card>
+      {/* Email Notifications */}
+      <Card className="shadow-none">
+        <Skeleton textStyle="sp-h4" className="w-[140px] mb-sm" />
+        <Skeleton textStyle="sp-caption" className="w-[280px] mb-md" />
+        <div className="flex flex-col divide-y divide-border">
+          {[1, 2, 3, 4, 5].map(i => <SwitchRow key={i} />)}
+        </div>
+      </Card>
+      {/* Push Notifications */}
+      <Card className="shadow-none">
+        <Skeleton textStyle="sp-h4" className="w-[140px] mb-sm" />
+        <Skeleton textStyle="sp-caption" className="w-[250px] mb-md" />
+        <div className="flex flex-col divide-y divide-border">
+          {[1, 2, 3, 4, 5].map(i => <SwitchRow key={i} />)}
+        </div>
+      </Card>
+      {/* In-App */}
+      <Card className="shadow-none">
+        <Skeleton textStyle="sp-h4" className="w-[160px] mb-sm" />
+        <Skeleton textStyle="sp-caption" className="w-[230px] mb-md" />
+        <div className="flex flex-col divide-y divide-border">
+          {[1, 2, 3, 4, 5].map(i => <SwitchRow key={i} />)}
+        </div>
+      </Card>
+      {/* Footer */}
+      <Card className="shadow-none">
+        <Skeleton textStyle="sp-body" className="w-full mb-md" />
+        <ButtonSkeleton size="sm" className="w-[120px]" />
+      </Card>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/*  Data                                                               */
+/* ------------------------------------------------------------------ */
+
+interface NotificationSetting {
+  id: string
+  label: string
+  description: string
+  email: boolean
+  push: boolean
+  inApp: boolean
+}
+
+const defaultSettings: NotificationSetting[] = [
+  { id: "new-sale", label: "New Sale", description: "When a new order is placed", email: true, push: true, inApp: true },
+  { id: "new-user", label: "New User Signup", description: "When someone creates an account", email: true, push: false, inApp: true },
+  { id: "low-stock", label: "Low Stock Alert", description: "When product inventory is below threshold", email: true, push: true, inApp: true },
+  { id: "report-ready", label: "Report Ready", description: "When a scheduled report is generated", email: true, push: false, inApp: false },
+  { id: "payment-failed", label: "Payment Failed", description: "When a payment attempt fails", email: true, push: true, inApp: true },
+  { id: "team-invite", label: "Team Invitation", description: "When a team member accepts an invite", email: false, push: true, inApp: true },
+  { id: "security", label: "Security Alerts", description: "Login from new device or password changes", email: true, push: true, inApp: true },
+  { id: "product-update", label: "Product Updates", description: "New features and improvements", email: true, push: false, inApp: false },
+]
+
+/* ------------------------------------------------------------------ */
+/*  Page                                                               */
+/* ------------------------------------------------------------------ */
+
+export default function NotificationsPage() {
+  const [loading, setLoading] = useState(true)
+  const [connectionStatus, setConnectionStatus] = useState<"online" | "offline">("online")
+  const [refreshing, setRefreshing] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [settings, setSettings] = useState(defaultSettings)
+  const [webhookUrl, setWebhookUrl] = useState("")
+  const [webhookEnabled, setWebhookEnabled] = useState(false)
+  const [digestFrequency, setDigestFrequency] = useState("realtime")
+  const [quietHoursEnabled, setQuietHoursEnabled] = useState(false)
+  const [quietStart, setQuietStart] = useState("22:00")
+  const [quietEnd, setQuietEnd] = useState("08:00")
+
+  // Loading
+  useEffect(() => {
+    const t = setTimeout(() => setLoading(false), 800)
+    return () => clearTimeout(t)
+  }, [])
+
+  // Network
+  useEffect(() => {
+    const goOnline = () => { setConnectionStatus("online"); toast.success("Connection restored") }
+    const goOffline = () => { setConnectionStatus("offline"); toast.error("You are offline") }
+    window.addEventListener("online", goOnline)
+    window.addEventListener("offline", goOffline)
+    if (!navigator.onLine) setConnectionStatus("offline")
+    return () => { window.removeEventListener("online", goOnline); window.removeEventListener("offline", goOffline) }
+  }, [])
+
+  const handleRefresh = useCallback(() => {
+    setRefreshing(true)
+    setTimeout(() => { setRefreshing(false); toast.success("Preferences refreshed") }, 800)
+  }, [])
+
+  // Toggle individual channel
+  function toggleChannel(id: string, channel: "email" | "push" | "inApp") {
+    setSettings(settings.map((s) => s.id === id ? { ...s, [channel]: !s[channel] } : s))
+  }
+
+  // Enable/Disable all for a channel
+  function enableAllChannel(channel: "email" | "push" | "inApp") {
+    const allEnabled = settings.every((s) => s[channel])
+    setSettings(settings.map((s) => ({ ...s, [channel]: !allEnabled })))
+    toast.success(`${!allEnabled ? "Enabled" : "Disabled"} all ${channel === "inApp" ? "in-app" : channel} notifications`)
+  }
+
+  const handleSavePreferences = useCallback(() => {
+    setSaving(true)
+    setTimeout(() => { setSaving(false); toast.success("Notification preferences saved") }, 800)
+  }, [])
+
+  const handleTestWebhook = useCallback(() => {
+    toast("Sending test webhook...")
+    setTimeout(() => toast.success("Webhook test successful"), 1000)
+  }, [])
+
+  const handleSaveWebhook = useCallback(() => {
+    setSaving(true)
+    setTimeout(() => { setSaving(false); toast.success("Webhook configuration saved") }, 800)
+  }, [])
+
+  if (loading) return <NotificationsSkeleton />
+
+  const emailCount = settings.filter((s) => s.email).length
+  const pushCount = settings.filter((s) => s.push).length
+  const inAppCount = settings.filter((s) => s.inApp).length
+  const allEmailEnabled = settings.every((s) => s.email)
+  const allPushEnabled = settings.every((s) => s.push)
+  const allInAppEnabled = settings.every((s) => s.inApp)
+
+  return (
+    <TooltipProvider delayDuration={300}>
+      <div className="flex flex-col gap-lg">
+        {/* Offline banner */}
+        {connectionStatus === "offline" && (
+          <div className="flex items-center gap-sm px-lg py-sm rounded-xl bg-warning-subtle border border-warning-border text-warning-subtle-foreground">
+            <WifiOff className="size-[16px] shrink-0" />
+            <p className="sp-body-medium flex-1">You're offline. Changes may not be saved.</p>
+            <Button variant="ghost" size="xs" className="text-warning-subtle-foreground hover:text-warning" onClick={() => window.location.reload()}>
+              <RefreshCw className="size-[13px]" /> Reconnect
+            </Button>
+          </div>
+        )}
+
+        {/* Page header */}
+        <div className="flex items-center gap-sm">
+          <div className="flex-1">
+            <p className="sp-caption text-muted-foreground">Settings</p>
+            <h1 className="sp-h3 text-foreground">Notifications</h1>
+          </div>
+          <div className="flex items-center gap-sm shrink-0">
+            <Button variant="ghost" size="icon-xs" className="text-muted-foreground hover:text-muted-foreground" onClick={handleRefresh} aria-label="Refresh">
+              <RefreshCw className={`size-[13px] ${refreshing ? "animate-spin" : ""}`} />
+            </Button>
+            <Button onClick={handleSavePreferences} disabled={saving}>
+              {saving ? (
+                <><Loader2 className="size-[14px] mr-xs animate-spin" /> Saving...</>
+              ) : (
+                <><Save className="size-[14px] mr-xs" /> Save All</>
+              )}
+            </Button>
+          </div>
+        </div>
+
+        {refreshing ? (
+          <>
+            <Skeleton className="h-[120px] rounded-2xl" />
+            <Skeleton className="h-[400px] rounded-2xl" />
+            <Skeleton className="h-[400px] rounded-2xl" />
+            <Skeleton className="h-[400px] rounded-2xl" />
+            <Skeleton className="h-[180px] rounded-2xl" />
+          </>
+        ) : (
+          <>
+            {/* Delivery Preferences */}
+            <DCard><Widget content="delivery-preferences" parent="card" position="Notifications">
+              <div className="flex items-center gap-sm mb-lg">
+                <Thumbnail type="icon" icon={<Clock className="size-[18px] text-muted-foreground" />} />
+                <div>
+                  <h3 className="sp-h4 text-foreground">Delivery Preferences</h3>
+                  <p className="sp-caption text-muted-foreground mt-3xs">Control when and how you receive notifications</p>
+                </div>
+              </div>
+              <div className="flex flex-col gap-lg">
+                <div className="grid gap-lg sm:grid-cols-2">
+                  <div className="flex flex-col gap-2xs">
+                    <Label className="sp-label">Email Digest</Label>
+                    <Select value={digestFrequency} onValueChange={setDigestFrequency}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="realtime">Real-time (instant)</SelectItem>
+                        <SelectItem value="hourly">Hourly digest</SelectItem>
+                        <SelectItem value="daily">Daily digest</SelectItem>
+                        <SelectItem value="weekly">Weekly digest</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p className="sp-caption text-muted-foreground">
+                      {digestFrequency === "realtime" ? "You'll receive emails immediately" : `Notifications grouped into a ${digestFrequency} summary`}
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-2xs">
+                    <div className="flex items-center gap-sm">
+                      <div className="flex-1">
+                        <Label className="sp-label">Quiet Hours</Label>
+                      </div>
+                      <Switch
+                        checked={quietHoursEnabled}
+                        onCheckedChange={setQuietHoursEnabled}
+                        aria-label="Toggle quiet hours"
+                      />
+                    </div>
+                    {quietHoursEnabled ? (
+                      <div className="flex items-center gap-sm">
+                        <Input type="time" value={quietStart} onChange={(e) => setQuietStart(e.target.value)} className="flex-1" />
+                        <span className="sp-caption text-muted-foreground">to</span>
+                        <Input type="time" value={quietEnd} onChange={(e) => setQuietEnd(e.target.value)} className="flex-1" />
+                      </div>
+                    ) : (
+                      <p className="sp-caption text-muted-foreground mt-xs">Push notifications sent 24/7</p>
+                    )}
+                    {quietHoursEnabled && (
+                      <p className="sp-caption text-muted-foreground">Push notifications muted during this window</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </Widget></DCard>
+
+            {/* Email Notifications */}
+            <DCard><Widget content="email-notifications" parent="card" position="Notifications">
+              <div className="flex items-center mb-lg">
+                <div className="flex-1 flex items-center gap-sm">
+                  <Thumbnail type="icon" color="primary" icon={<Mail className="size-[18px]" />} />
+                  <div>
+                    <h3 className="sp-h4 text-foreground">Email Notifications</h3>
+                    <p className="sp-caption text-muted-foreground mt-3xs">{emailCount} of {settings.length} enabled</p>
+                  </div>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="sp-caption text-muted-foreground gap-2xs"
+                  onClick={() => enableAllChannel("email")}
+                >
+                  <ToggleLeft className="size-[13px]" />
+                  {allEmailEnabled ? "Disable All" : "Enable All"}
+                </Button>
+              </div>
+              <div className="flex flex-col">
+                {settings.map((setting, i) => (
+                  <div key={setting.id}>
+                    <div className="flex items-center py-md">
+                      <div className="flex-1">
+                        <p className="sp-body-semibold text-foreground">{setting.label}</p>
+                        <p className="sp-caption text-muted-foreground mt-2xs">{setting.description}</p>
+                      </div>
+                      <Switch
+                          checked={setting.email}
+                          onCheckedChange={() => toggleChannel(setting.id, "email")}
+                          aria-label={`Email notification for ${setting.label}`}
+                        />
+                    </div>
+                    {i < settings.length - 1 && <Separator />}
+                  </div>
+                ))}
+              </div>
+            </Widget></DCard>
+
+            {/* Push Notifications */}
+            <DCard><Widget content="push-notifications" parent="card" position="Notifications">
+              <div className="flex items-center mb-lg">
+                <div className="flex-1 flex items-center gap-sm">
+                  <Thumbnail type="icon" color="primary" icon={<Bell className="size-[18px]" />} />
+                  <div>
+                    <h3 className="sp-h4 text-foreground">Push Notifications</h3>
+                    <p className="sp-caption text-muted-foreground mt-3xs">{pushCount} of {settings.length} enabled</p>
+                  </div>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="sp-caption text-muted-foreground gap-2xs"
+                  onClick={() => enableAllChannel("push")}
+                >
+                  <ToggleLeft className="size-[13px]" />
+                  {allPushEnabled ? "Disable All" : "Enable All"}
+                </Button>
+              </div>
+              {quietHoursEnabled && (
+                <div className="flex items-center gap-sm px-lg py-sm rounded-xl bg-muted border border-border-subtle text-muted-foreground mb-md">
+                  <Clock className="size-[14px] shrink-0" />
+                  <p className="sp-caption">Quiet hours active: push notifications muted {quietStart} – {quietEnd}</p>
+                </div>
+              )}
+              <div className="flex flex-col">
+                {settings.map((setting, i) => (
+                  <div key={setting.id}>
+                    <div className="flex items-center py-md">
+                      <div className="flex-1">
+                        <p className="sp-body-semibold text-foreground">{setting.label}</p>
+                        <p className="sp-caption text-muted-foreground mt-2xs">{setting.description}</p>
+                      </div>
+                      <Switch
+                          checked={setting.push}
+                          onCheckedChange={() => toggleChannel(setting.id, "push")}
+                          aria-label={`Push notification for ${setting.label}`}
+                        />
+                    </div>
+                    {i < settings.length - 1 && <Separator />}
+                  </div>
+                ))}
+              </div>
+            </Widget></DCard>
+
+            {/* In-App Notifications */}
+            <DCard><Widget content="in-app-notifications" parent="card" position="Notifications">
+              <div className="flex items-center mb-lg">
+                <div className="flex-1 flex items-center gap-sm">
+                  <Thumbnail type="icon" color="warning" icon={<Smartphone className="size-[18px]" />} />
+                  <div>
+                    <h3 className="sp-h4 text-foreground">In-App Notifications</h3>
+                    <p className="sp-caption text-muted-foreground mt-3xs">{inAppCount} of {settings.length} enabled</p>
+                  </div>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="sp-caption text-muted-foreground gap-2xs"
+                  onClick={() => enableAllChannel("inApp")}
+                >
+                  <ToggleLeft className="size-[13px]" />
+                  {allInAppEnabled ? "Disable All" : "Enable All"}
+                </Button>
+              </div>
+              <div className="flex flex-col">
+                {settings.map((setting, i) => (
+                  <div key={setting.id}>
+                    <div className="flex items-center py-md">
+                      <div className="flex-1">
+                        <p className="sp-body-semibold text-foreground">{setting.label}</p>
+                        <p className="sp-caption text-muted-foreground mt-2xs">{setting.description}</p>
+                      </div>
+                      <Switch
+                          checked={setting.inApp}
+                          onCheckedChange={() => toggleChannel(setting.id, "inApp")}
+                          aria-label={`In-app notification for ${setting.label}`}
+                        />
+                    </div>
+                    {i < settings.length - 1 && <Separator />}
+                  </div>
+                ))}
+              </div>
+            </Widget></DCard>
+
+            {/* Webhooks */}
+            <DCard><Widget content="webhooks" parent="card" position="Notifications">
+              <div className="flex items-center mb-lg">
+                <div className="flex-1 flex items-center gap-sm">
+                  <Thumbnail type="icon" color="success" icon={<Webhook className="size-[18px]" />} />
+                  <div>
+                    <h3 className="sp-h4 text-foreground">Webhooks</h3>
+                    <p className="sp-caption text-muted-foreground mt-3xs">Send real-time notifications to external services</p>
+                  </div>
+                </div>
+                <Switch
+                  checked={webhookEnabled}
+                  onCheckedChange={setWebhookEnabled}
+                  aria-label="Enable webhooks"
+                />
+              </div>
+
+              {webhookEnabled && (
+                <>
+                  <Separator className="mb-lg" />
+                  <div className="flex flex-col gap-lg">
+                    <div className="flex flex-col gap-2xs">
+                      <Label className="sp-label">Webhook URL</Label>
+                      <Input
+                        type="url"
+                        placeholder="https://your-service.com/webhook"
+                        value={webhookUrl}
+                        onChange={(e) => setWebhookUrl(e.target.value)}
+                      />
+                      <p className="sp-caption text-muted-foreground">
+                        We'll send POST requests with JSON payloads to this URL
+                      </p>
+                    </div>
+                    <div className="flex justify-end gap-sm">
+                      <Button variant="outline" onClick={handleTestWebhook} disabled={!webhookUrl.trim()}>
+                        <TestTube className="size-[14px] mr-xs" /> Test Webhook
+                      </Button>
+                      <Button onClick={handleSaveWebhook} disabled={saving || !webhookUrl.trim()}>
+                        {saving ? (
+                          <><Loader2 className="size-[14px] mr-xs animate-spin" /> Saving...</>
+                        ) : (
+                          <><Save className="size-[14px] mr-xs" /> Save</>
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </Widget></DCard>
+          </>
+        )}
+      </div>
+    </TooltipProvider>
+  )
+}
